@@ -17,6 +17,7 @@ This hub solves that by:
 
 - [API Reference](docs/API.md) — Endpoints, authentication, hosted checkout flow, and webhook signature verification.
 - [Implementation Plans](docs/IMPLEMENTATION_PLANS.md) — Step-by-step integration guides for Next.js, Express, Python (FastAPI/Django), PHP/Laravel, Go, and SPAs.
+- [Baremetal VPS Deployment Guide](docs/DEPLOYMENT.md) — Ubuntu/Debian setup with port `3012`, `systemd`, Nginx, and Cloudflare Origin SSL in `/etc/nginx/ssl`.
 
 ## Quick Start
 
