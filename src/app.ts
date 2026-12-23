@@ -3,6 +3,7 @@ import { loadConfig, type AppConfig } from './config.js';
 import { initDatabase } from './db.js';
 import { SessionEventBus } from './events.js';
 import { createAdminRouter } from './routes/admin.js';
+import { createAdminUiRouter } from './routes/adminUi.js';
 import { createCheckoutRouter } from './routes/checkout.js';
 import { createPayPageRouter } from './routes/payPage.js';
 import { createSwipeWebhookRouter } from './routes/webhooks.js';
@@ -38,6 +39,7 @@ export function createApp(
     res.json({ ok: true, mode: config.swipeMode });
   });
 
+  app.use('/admin/ui', createAdminUiRouter());
   app.use('/admin', createAdminRouter(db, config));
   app.use('/api/v1/checkout', createCheckoutRouter(db, config, swipeClient, eventBus));
   app.use('/', createPayPageRouter(db, config, swipeClient, eventBus));

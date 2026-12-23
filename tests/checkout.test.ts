@@ -71,7 +71,6 @@ describe('Centralized Swipe Checkout Hub end-to-end', () => {
   }> = [];
 
   before(async () => {
-    // 1. Start mock SaaS app webhook receiver
     const receiverApp = express();
     receiverApp.use('/webhook', express.raw({ type: 'application/json' }), (req, res) => {
       const rawBody = Buffer.isBuffer(req.body) ? req.body.toString('utf8') : '';
@@ -86,7 +85,6 @@ describe('Centralized Swipe Checkout Hub end-to-end', () => {
     receiverServer = rec.server;
     receiverUrl = rec.baseUrl;
 
-    // 2. Start Checkout Hub
     hubCtx = createApp({
       port: 0,
       baseUrl: 'https://checkout.boliflow.com',
@@ -107,7 +105,6 @@ describe('Centralized Swipe Checkout Hub end-to-end', () => {
   });
 
   it('routes checkout, verifies Swipe webhook, and forwards signed webhook to the owning SaaS app', async () => {
-    // 1. Register two SaaS apps: crm and invoices
     const crmRes = await fetch(`${hubUrl}/admin/apps`, {
       method: 'POST',
       headers: {
@@ -142,7 +139,6 @@ describe('Centralized Swipe Checkout Hub end-to-end', () => {
     assert.equal(invRes.status, 201);
     const invApp = (await invRes.json()) as any;
 
-    // 2. Rejects disallowed return_url
     const badReturnRes = await fetch(`${hubUrl}/api/v1/checkout/sessions`, {
       method: 'POST',
       headers: {
@@ -157,7 +153,6 @@ describe('Centralized Swipe Checkout Hub end-to-end', () => {
     });
     assert.equal(badReturnRes.status, 400);
 
-    // 3. Create checkout session from CRM app
     const createRes = await fetch(`${hubUrl}/api/v1/checkout/sessions`, {
       method: 'POST',
       headers: {
@@ -182,14 +177,12 @@ describe('Centralized Swipe Checkout Hub end-to-end', () => {
     assert.equal(session.status, 'PENDING');
     assert.ok(session.qr_data.length > 20);
 
-    // 4. App isolation: Invoices app cannot read CRM's session
     const crossTenantRes = await fetch(
       `${hubUrl}/api/v1/checkout/sessions/${session.session_id}`,
       { headers: { Authorization: `Bearer ${invApp.api_key}` } },
     );
     assert.equal(crossTenantRes.status, 404);
 
-    // 5. Hosted checkout page renders properly
     const pageRes = await fetch(`${hubUrl}/pay/${session.session_id}`);
     assert.equal(pageRes.status, 200);
     const html = await pageRes.text();
@@ -197,7 +190,6 @@ describe('Centralized Swipe Checkout Hub end-to-end', () => {
     assert.ok(html.includes('250.50 MVR'));
     assert.ok(html.includes('https://crm.boliflow.com/billing/complete'));
 
-    // 6. Swipe webhook with invalid signature is rejected
     const swipeBody = JSON.stringify({
       eventType: 'transaction.state_changed',
       data: {
@@ -221,7 +213,6 @@ describe('Centralized Swipe Checkout Hub end-to-end', () => {
     });
     assert.equal(badWhRes.status, 401);
 
-    // 7. Valid Swipe webhook transitions session and forwards signed webhook to CRM
     const msgId = 'msg_swipe_001';
     const ts = String(Math.floor(Date.now() / 1000));
     const sig = signWebhookPayload(SWIPE_WEBHOOK_SECRET, msgId, ts, swipeBody);
@@ -242,7 +233,6 @@ describe('Centralized Swipe Checkout Hub end-to-end', () => {
     assert.equal(whJson.status, 'COMPLETED');
     assert.equal(whJson.changed, true);
 
-    // Verify CRM received the forwarded webhook with valid signature
     assert.equal(receivedAppWebhooks.length, 1);
     const forwarded = receivedAppWebhooks[0];
     assert.equal(forwarded.parsed.eventType, 'checkout.session.completed');
@@ -259,7 +249,6 @@ describe('Centralized Swipe Checkout Hub end-to-end', () => {
     );
     assert.equal(forwardedSigCheck.ok, true);
 
-    // 8. Duplicate Swipe webhook is idempotent (no duplicate app webhook)
     const dupWhRes = await fetch(`${hubUrl}/webhooks/swipe`, {
       method: 'POST',
       headers: {
@@ -275,7 +264,6 @@ describe('Centralized Swipe Checkout Hub end-to-end', () => {
     assert.equal(dupJson.changed, false);
     assert.equal(receivedAppWebhooks.length, 1);
 
-    // 9. CRM backend can also verify status via GET /api/v1/checkout/sessions/:id
     const statusRes = await fetch(
       `${hubUrl}/api/v1/checkout/sessions/${session.session_id}`,
       { headers: { Authorization: `Bearer ${crmApp.api_key}` } },
@@ -314,7 +302,6 @@ describe('Centralized Swipe Checkout Hub end-to-end', () => {
     });
     const session = (await createRes.json()) as any;
 
-    // Simulate Swipe marking the payment COMPLETED on Swipe's side without webhook arriving yet
     hubCtx.swipeClient.simulatePaymentStatus?.(session.swipe_payment_id, 'COMPLETED');
 
     const syncRes = await fetch(
@@ -325,5 +312,15 @@ describe('Centralized Swipe Checkout Hub end-to-end', () => {
     const synced = (await syncRes.json()) as any;
     assert.equal(synced.status, 'COMPLETED');
     assert.equal(receivedAppWebhooks.length, 2);
+  });
+
+  it('serves the Admin Console UI at /admin/ui while keeping /admin/apps protected', async () => {
+    const uiRes = await fetch(`${hubUrl}/admin/ui`);
+    assert.equal(uiRes.status, 200);
+    const uiHtml = await uiRes.text();
+    assert.ok(uiHtml.includes('Admin Console'));
+
+    const unauthApps = await fetch(`${hubUrl}/admin/apps`);
+    assert.equal(unauthApps.status, 401);
   });
 });
